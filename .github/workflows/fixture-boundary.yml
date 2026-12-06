@@ -1,0 +1,34 @@
+name: Fixture boundary
+run-name: 'fixture-pr:${{ github.event.pull_request.number }}:${{ github.event.pull_request.head.sha }}:${{ github.event.pull_request.base.sha }}'
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  fixture-boundary:
+    name: fixture-boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate the fixture event
+        shell: python
+        run: |
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          pull = event["pull_request"]
+          base, head = pull["base"], pull["head"]
+          repository = 1485395691
+          assert event["repository"]["id"] == repository
+          branch = head["ref"].split("/")
+          assert base["repo"]["id"] == head["repo"]["id"] == repository
+          assert base["ref"] == "main"
+          assert branch in [
+              ["proof-run", "case-a"],
+              ["proof-run", "case-b"],
+              ["proof-run", "case-c"],
+          ]

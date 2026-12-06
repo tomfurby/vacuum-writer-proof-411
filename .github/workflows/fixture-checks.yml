@@ -1,0 +1,62 @@
+name: Fixture checks
+run-name: 'fixture-pr:${{ github.event.pull_request.number }}:${{ github.event.pull_request.head.sha }}:${{ github.event.pull_request.base.sha }}'
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    name: ${{ matrix.context }}
+    strategy:
+      fail-fast: false
+      matrix:
+        context: [fixture-input, fixture-plan, fixture-candidate, fixture-trigger]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate the fixture event
+        shell: python
+        run: |
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              event = json.load(source)
+          pull = event["pull_request"]
+          base, head = pull["base"], pull["head"]
+          repository = 1485395691
+          assert event["repository"]["id"] == repository
+          branch = head["ref"].split("/")
+          assert base["repo"]["id"] == head["repo"]["id"] == repository
+          assert base["ref"] == "main"
+          assert branch in [
+              ["proof-run", "case-a"],
+              ["proof-run", "case-b"],
+              ["proof-run", "case-c"],
+          ]
+      - name: Read the exact fixture head
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Validate the fixture payload
+        shell: python
+        run: |
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+              head = json.load(source)["pull_request"]["head"]
+          checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert checkout == head["sha"]
+          marker = Path("sample.json")
+          assert marker.is_file() and not marker.is_symlink()
+          assert marker.stat().st_size <= 100
+          assert json.loads(marker.read_text(encoding="utf-8")) == {
+              "schema": 1,
+              "case": head["ref"].split("/")[-1],
+          }
